@@ -25,7 +25,7 @@
           inherit version;
           src = pkgs.lib.cleanSource ./.;
           subPackages = [ "cmd/sqlc-gen-template" ];
-          vendorHash = "sha256-FxAFQHqgH4qNwNj3NfDjUNxsnsEGLdY08b2LAm8MP2I=";
+          vendorHash = "sha256-AjYF/wIGm/Hud4vHRGDn/mBURo/j3thCE6MeERkCIK8=";
           meta = with pkgs.lib; {
             description = "sqlc plugin that renders code from Go templates";
             license = licenses.mit;
