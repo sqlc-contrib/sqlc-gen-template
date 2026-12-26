@@ -49,4 +49,18 @@ var _ = Describe("ParseOptions", func() {
 			Expect(err).To(HaveOccurred())
 		})
 	})
+
+	When("the payload is whitespace-only", func() {
+		It("fails validation because template_dir is required", func() {
+			_, err := sqlc.ParseOptions([]byte("   \n\t  "))
+			Expect(err).To(MatchError(ContainSubstring("template_dir")))
+		})
+	})
+
+	When("the payload has trailing JSON tokens", func() {
+		It("rejects trailing data", func() {
+			_, err := sqlc.ParseOptions([]byte(`{"template_dir":"./t"}{"extra":1}`))
+			Expect(err).To(MatchError(ContainSubstring("trailing data")))
+		})
+	})
 })

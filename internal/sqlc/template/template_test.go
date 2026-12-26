@@ -168,4 +168,98 @@ var _ = Describe("Render", func() {
 			Expect(string(files[0].Contents)).To(Equal("id=int32;email=string;"))
 		})
 	})
+
+	When("a template tries to use non-hermetic sprig env function", func() {
+		It("fails to parse because FuncMap uses HermeticTxtFuncMap", func() {
+			write(dir, map[string]string{
+				"leak.txt.tmpl": `{{ env "PATH" }}`,
+			})
+			_, err := template.Render(template.Context{
+				Request:     sampleRequest(),
+				TemplateDir: dir,
+			})
+			Expect(err).To(MatchError(ContainSubstring("parse")))
+		})
+	})
+
+	When("rendered filenames are unsafe or duplicated", func() {
+		It("rejects empty rendered filename", func() {
+			write(dir, map[string]string{
+				"{{ .Options.empty }}.tmpl": `x`,
+			})
+			_, err := template.Render(template.Context{
+				Request:     sampleRequest(),
+				Options:     map[string]any{"empty": "   "},
+				TemplateDir: dir,
+			})
+			Expect(err).To(MatchError(ContainSubstring("rendered filename is empty")))
+		})
+
+		It("rejects absolute rendered filename", func() {
+			write(dir, map[string]string{
+				"{{ .Options.p }}.tmpl": `x`,
+			})
+			_, err := template.Render(template.Context{
+				Request:     sampleRequest(),
+				Options:     map[string]any{"p": "/etc/passwd"},
+				TemplateDir: dir,
+			})
+			Expect(err).To(MatchError(ContainSubstring("must be relative")))
+		})
+
+		It("rejects path traversal in rendered filename", func() {
+			write(dir, map[string]string{
+				"{{ .Options.p }}.tmpl": `x`,
+			})
+			_, err := template.Render(template.Context{
+				Request:     sampleRequest(),
+				Options:     map[string]any{"p": "../escape.go"},
+				TemplateDir: dir,
+			})
+			Expect(err).To(MatchError(ContainSubstring("escapes output directory")))
+		})
+
+		It("rejects duplicate rendered filenames", func() {
+			write(dir, map[string]string{
+				"{{ .Options.a }}.tmpl": `a`,
+				"{{ .Options.b }}.tmpl": `b`,
+			})
+			_, err := template.Render(template.Context{
+				Request:     sampleRequest(),
+				Options:     map[string]any{"a": "same.go", "b": "same.go"},
+				TemplateDir: dir,
+			})
+			Expect(err).To(MatchError(ContainSubstring("duplicate output filename")))
+		})
+	})
+
+	When("naming and type helpers handle UTF-8, unsigned int2, nullable any/jsonb, and nil elements", func() {
+		It("handles UTF-8 casing, unsigned int2, nullable any/jsonb, and nil proto elements safely", func() {
+			fm := template.FuncMap()
+			Expect(fm["upperFirst"].(func(string) string)("über")).To(Equal("Über"))
+			Expect(fm["lowerFirst"].(func(string) string)("Über")).To(Equal("über"))
+			Expect(fm["pascalCase"].(func(string) string)("über_файл")).To(Equal("ÜberФайл"))
+			Expect(fm["camelCase"].(func(string) string)("über_файл")).To(Equal("überФайл"))
+
+			u16Col := &plugin.Column{Name: "port", Type: &plugin.Identifier{Name: "int2"}, Unsigned: true, NotNull: true}
+			Expect(fm["goType"].(func(*plugin.Column) string)(u16Col)).To(Equal("uint16"))
+			Expect(fm["rustType"].(func(*plugin.Column) string)(u16Col)).To(Equal("u16"))
+			Expect(fm["cppType"].(func(*plugin.Column) string)(u16Col)).To(Equal("uint16_t"))
+
+			nullJSON := &plugin.Column{Name: "meta", Type: &plugin.Identifier{Name: "jsonb"}, NotNull: false}
+			Expect(fm["goType"].(func(*plugin.Column) string)(nullJSON)).To(Equal("json.RawMessage"))
+			nullUnknown := &plugin.Column{Name: "x", Type: &plugin.Identifier{Name: "custom"}, NotNull: false}
+			Expect(fm["goType"].(func(*plugin.Column) string)(nullUnknown)).To(Equal("any"))
+
+			reqWithNils := &plugin.GenerateRequest{
+				Catalog: &plugin.Catalog{
+					Schemas: []*plugin.Schema{nil, {Name: "public", Tables: []*plugin.Table{nil}, Enums: []*plugin.Enum{nil}}},
+				},
+			}
+			Expect(fm["findTable"].(func(*plugin.GenerateRequest, string, string) *plugin.Table)(reqWithNils, "public", "users")).To(BeNil())
+			Expect(fm["findEnum"].(func(*plugin.GenerateRequest, string, string) *plugin.Enum)(reqWithNils, "public", "status")).To(BeNil())
+			Expect(fm["queriesByCmd"].(func(string, []*plugin.Query) []*plugin.Query)(":one", []*plugin.Query{nil})).To(BeEmpty())
+			Expect(fm["hasColumn"].(func(*plugin.Table, string) bool)(&plugin.Table{Columns: []*plugin.Column{nil}}, "id")).To(BeFalse())
+		})
+	})
 })

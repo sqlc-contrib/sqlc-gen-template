@@ -7,6 +7,7 @@ import (
 	"sync"
 	"text/template"
 	"unicode"
+	"unicode/utf8"
 
 	sprig "github.com/Masterminds/sprig/v3"
 	"github.com/go-openapi/inflect"
@@ -17,7 +18,7 @@ import (
 // produces a fresh FuncMap because setStore/getStore close over a
 // per-render map so cross-render state never leaks.
 func FuncMap() template.FuncMap {
-	funcs := sprig.TxtFuncMap()
+	funcs := sprig.HermeticTxtFuncMap()
 
 	// Naming helpers. Our definitions take precedence over any sprig
 	// overlap (sprig has snakecase/camelcase but with different rules).
@@ -110,8 +111,7 @@ func pascalCase(s string) string {
 			b.WriteString(upper)
 			continue
 		}
-		b.WriteString(strings.ToUpper(w[:1]))
-		b.WriteString(w[1:])
+		b.WriteString(upperFirst(w))
 	}
 	return b.String()
 }
@@ -129,8 +129,7 @@ func camelCase(s string) string {
 			b.WriteString(upper)
 			continue
 		}
-		b.WriteString(strings.ToUpper(w[:1]))
-		b.WriteString(w[1:])
+		b.WriteString(upperFirst(w))
 	}
 	return b.String()
 }
@@ -143,14 +142,16 @@ func upperFirst(s string) string {
 	if s == "" {
 		return s
 	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	r, size := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[size:]
 }
 
 func lowerFirst(s string) string {
 	if s == "" {
 		return s
 	}
-	return strings.ToLower(s[:1]) + s[1:]
+	r, size := utf8.DecodeRuneInString(s)
+	return string(unicode.ToLower(r)) + s[size:]
 }
 
 // goNormalize produces an exported Go identifier that preserves common
@@ -195,11 +196,11 @@ func navFuncs() template.FuncMap {
 				return nil
 			}
 			for _, s := range req.Catalog.Schemas {
-				if schemaName != "" && s.Name != schemaName {
+				if s == nil || (schemaName != "" && s.Name != schemaName) {
 					continue
 				}
 				for _, t := range s.Tables {
-					if t.Rel != nil && t.Rel.Name == tableName {
+					if t != nil && t.Rel != nil && t.Rel.Name == tableName {
 						return t
 					}
 				}
@@ -211,11 +212,11 @@ func navFuncs() template.FuncMap {
 				return nil
 			}
 			for _, s := range req.Catalog.Schemas {
-				if schemaName != "" && s.Name != schemaName {
+				if s == nil || (schemaName != "" && s.Name != schemaName) {
 					continue
 				}
 				for _, e := range s.Enums {
-					if e.Name == enumName {
+					if e != nil && e.Name == enumName {
 						return e
 					}
 				}
@@ -225,7 +226,7 @@ func navFuncs() template.FuncMap {
 		"queriesByCmd": func(cmd string, queries []*plugin.Query) []*plugin.Query {
 			var out []*plugin.Query
 			for _, q := range queries {
-				if q.Cmd == cmd {
+				if q != nil && q.Cmd == cmd {
 					out = append(out, q)
 				}
 			}
@@ -236,7 +237,7 @@ func navFuncs() template.FuncMap {
 				return false
 			}
 			for _, c := range table.Columns {
-				if c.Name == columnName {
+				if c != nil && c.Name == columnName {
 					return true
 				}
 			}
@@ -314,8 +315,8 @@ func goType(col *plugin.Column) string {
 	return wrap{
 		array: func(s string) string { return "[]" + s },
 		nullable: func(s string) string {
-			// Pointer wrap unless the type is already a *pointer/slice/map.
-			if strings.HasPrefix(s, "[]") || strings.HasPrefix(s, "*") || strings.HasPrefix(s, "map[") {
+			// Pointer wrap unless the type is already nillable (pointer/slice/map/any/json.RawMessage).
+			if s == "any" || s == "json.RawMessage" || strings.HasPrefix(s, "[]") || strings.HasPrefix(s, "*") || strings.HasPrefix(s, "map[") {
 				return s
 			}
 			return "*" + s
@@ -329,6 +330,9 @@ func goBase(col *plugin.Column) string {
 	case "bool", "boolean":
 		return "bool"
 	case "int2", "smallint", "smallserial":
+		if col != nil && col.Unsigned {
+			return "uint16"
+		}
 		return "int16"
 	case "int4", "integer", "int", "serial", "mediumint":
 		if col != nil && col.Unsigned {
@@ -465,6 +469,9 @@ func rustBase(col *plugin.Column) string {
 	case "bool", "boolean":
 		return "bool"
 	case "int2", "smallint", "smallserial":
+		if col != nil && col.Unsigned {
+			return "u16"
+		}
 		return "i16"
 	case "int4", "integer", "int", "serial", "mediumint":
 		if col != nil && col.Unsigned {
@@ -568,6 +575,9 @@ func cppBase(col *plugin.Column) string {
 	case "bool", "boolean":
 		return "bool"
 	case "int2", "smallint", "smallserial":
+		if col != nil && col.Unsigned {
+			return "uint16_t"
+		}
 		return "int16_t"
 	case "int4", "integer", "int", "serial", "mediumint":
 		if col != nil && col.Unsigned {
