@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"text/template"
@@ -74,6 +75,7 @@ func Render(ctx Context) ([]*plugin.File, error) {
 	}
 
 	var out []*plugin.File
+	seen := make(map[string]string, len(paths))
 	for _, p := range paths {
 		if isPartial(p) {
 			continue
@@ -83,6 +85,14 @@ func Render(ctx Context) ([]*plugin.File, error) {
 		if err != nil {
 			return nil, fmt.Errorf("render filename for %q: %w", p, err)
 		}
+		outName, err = validateOutputFilename(outName)
+		if err != nil {
+			return nil, fmt.Errorf("invalid output filename for %q: %w", p, err)
+		}
+		if prev, dup := seen[outName]; dup {
+			return nil, fmt.Errorf("duplicate output filename %q (from %q and %q)", outName, prev, p)
+		}
+		seen[outName] = p
 
 		var buf bytes.Buffer
 		if err := root.ExecuteTemplate(&buf, p, ctx); err != nil {
@@ -91,6 +101,21 @@ func Render(ctx Context) ([]*plugin.File, error) {
 		out = append(out, &plugin.File{Name: outName, Contents: buf.Bytes()})
 	}
 	return out, nil
+}
+
+func validateOutputFilename(name string) (string, error) {
+	if strings.TrimSpace(name) == "" {
+		return "", fmt.Errorf("rendered filename is empty")
+	}
+	slashed := filepath.ToSlash(name)
+	if filepath.IsAbs(name) || strings.HasPrefix(slashed, "/") {
+		return "", fmt.Errorf("rendered filename %q must be relative", name)
+	}
+	clean := path.Clean(slashed)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", fmt.Errorf("rendered filename %q escapes output directory", name)
+	}
+	return clean, nil
 }
 
 // discover returns the sorted, forward-slash-normalised relative paths of

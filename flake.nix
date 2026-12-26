@@ -1,11 +1,6 @@
 {
   description = "sqlc-gen-template - sqlc codegen plugin that renders user-supplied Go templates";
 
-  nixConfig = {
-    extra-substituters = [ "https://nixos-contrib.cachix.org" ];
-    extra-trusted-public-keys = [ "nixos-contrib.cachix.org-1:WRyXCyMQGjYEEC87RdlW4ZbK/R3Ia4/WGYEoIP9X/o0=" ];
-  };
-
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     flake-utils.url = "github:numtide/flake-utils";
@@ -25,7 +20,7 @@
           inherit version;
           src = pkgs.lib.cleanSource ./.;
           subPackages = [ "cmd/sqlc-gen-template" ];
-          vendorHash = "sha256-AjYF/wIGm/Hud4vHRGDn/mBURo/j3thCE6MeERkCIK8=";
+          vendorHash = "sha256-eT+jXYZsNIRiyitnSb46YlMlQ+t9HV//ZYroqEWRlX0=";
           meta = with pkgs.lib; {
             description = "sqlc plugin that renders code from Go templates";
             license = licenses.mit;

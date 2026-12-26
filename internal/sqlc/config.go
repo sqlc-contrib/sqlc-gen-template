@@ -5,7 +5,9 @@ package sqlc
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 )
 
 // PluginName is the name under which this plugin is typically registered
@@ -22,18 +24,22 @@ type Options struct {
 	Extra map[string]any `json:"extra,omitempty"`
 }
 
-// ParseOptions decodes the JSON plugin options payload. Unknown fields are
-// rejected to catch typos in sqlc.yaml. An empty payload yields zero-value
-// Options, which then fails Validate().
+// ParseOptions decodes the JSON plugin options payload. Unknown fields and
+// trailing tokens are rejected to catch typos in sqlc.yaml. An empty or
+// whitespace-only payload yields zero-value Options, which then fails Validate().
 func ParseOptions(data []byte) (Options, error) {
 	var opts Options
-	if len(data) == 0 {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
 		return opts, opts.Validate()
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&opts); err != nil {
 		return opts, fmt.Errorf("decode plugin options: %w", err)
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return opts, fmt.Errorf("decode plugin options: unexpected trailing data")
 	}
 	return opts, opts.Validate()
 }
