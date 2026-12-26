@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/sqlc-contrib/sqlc-gen-template/compare/v0.3.1...v0.3.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* align CI/hygiene and resolve P0 bugs ([#76](https://github.com/sqlc-contrib/sqlc-gen-template/issues/76)) ([087a8ac](https://github.com/sqlc-contrib/sqlc-gen-template/commit/087a8ac5fb96effb701a5aecd969993c0b25f374))
+
 ## [0.3.1](https://github.com/sqlc-contrib/sqlc-gen-template/compare/v0.3.0...v0.3.1) (2026-12-16)
 
 
